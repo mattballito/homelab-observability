@@ -1,0 +1,1 @@
+ntfy runs with defaults (open topics, local cache). Alerts post to the topic in `NTFY_TOPIC`; the phone app subscribes to `<NTFY_BASE_URL>/<topic>`. It is LAN-only; do not expose it through the tunnel without adding auth (`NTFY_AUTH_DEFAULT_ACCESS=deny-all` and users).

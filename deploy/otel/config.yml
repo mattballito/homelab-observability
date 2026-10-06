@@ -1,0 +1,139 @@
+# OpenTelemetry Collector (contrib). Receives OTLP from the homeroom app,
+# scrapes cloudflared and node_exporter on the app LXC, reports this host's
+# own resources, derives request metrics from traces, and fans out to the
+# three Victoria stores. See docs/DECISIONS.md.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: cloudflared
+          scrape_interval: 30s
+          static_configs:
+            - targets: ["${env:APP_LXC_IP}:2000"]
+              labels: { host: homeroom }
+        - job_name: node
+          scrape_interval: 30s
+          static_configs:
+            - targets: ["${env:APP_LXC_IP}:9100"]
+              labels: { host: homeroom }
+        - job_name: victoriametrics
+          scrape_interval: 60s
+          static_configs:
+            - targets: ["victoriametrics:8428"]
+        - job_name: victorialogs
+          scrape_interval: 60s
+          static_configs:
+            - targets: ["victorialogs:9428"]
+        - job_name: otel-collector
+          scrape_interval: 60s
+          static_configs:
+            - targets: ["0.0.0.0:8888"]
+
+  hostmetrics:
+    collection_interval: 30s
+    root_path: /hostfs
+    scrapers:
+      cpu:
+      memory:
+      load:
+      filesystem:
+        exclude_mount_points:
+          mount_points: ["/dev/.*", "/proc/.*", "/sys/.*", "/run/.*", "/var/lib/docker/.*"]
+          match_type: regexp
+      network:
+
+processors:
+  memory_limiter:
+    check_interval: 5s
+    limit_mib: 400
+    spike_limit_mib: 100
+  batch:
+    timeout: 5s
+    send_batch_size: 1024
+  # @vercel/otel stamps Vercel-shaped resource attributes on a self-hosted app; drop them.
+  resource/scrub:
+    attributes:
+      - key: cloud.provider
+        action: delete
+      - key: vercel.runtime
+        action: delete
+      - key: node.env
+        action: delete
+  resource/telemetry-host:
+    attributes:
+      - key: host.name
+        value: telemetry
+        action: upsert
+  # Belt and braces: strip anything that should never reach the stores.
+  attributes/scrub:
+    actions:
+      - key: http.url
+        action: delete
+      - key: url.full
+        action: delete
+      - key: user_agent.original
+        action: delete
+      - key: client.address
+        action: delete
+      - key: net.peer.ip
+        action: delete
+
+connectors:
+  spanmetrics:
+    histogram:
+      explicit:
+        buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s]
+    # Next.js emits the older semconv names (http.method / http.status_code); keep both.
+    dimensions:
+      - name: http.method
+      - name: http.route
+      - name: http.status_code
+      - name: http.request.method
+      - name: http.response.status_code
+    exemplars:
+      enabled: false
+    metrics_flush_interval: 15s
+    namespace: ""
+
+exporters:
+  prometheusremotewrite:
+    endpoint: http://victoriametrics:8428/api/v1/write
+    tls:
+      insecure: true
+    resource_to_telemetry_conversion:
+      enabled: true
+  otlphttp/logs:
+    endpoint: http://victorialogs:9428/insert/opentelemetry
+    headers:
+      VL-Stream-Fields: service.name,deployment.environment
+  otlphttp/traces:
+    endpoint: http://victoriatraces:10428/insert/opentelemetry
+
+service:
+  telemetry:
+    metrics:
+      level: basic
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/scrub, attributes/scrub, batch]
+      exporters: [otlphttp/traces, spanmetrics]
+    metrics:
+      receivers: [otlp, prometheus, spanmetrics]
+      processors: [memory_limiter, resource/scrub, batch]
+      exporters: [prometheusremotewrite]
+    metrics/host:
+      receivers: [hostmetrics]
+      processors: [memory_limiter, resource/telemetry-host, batch]
+      exporters: [prometheusremotewrite]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/scrub, attributes/scrub, batch]
+      exporters: [otlphttp/logs]

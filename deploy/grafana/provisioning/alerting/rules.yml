@@ -1,0 +1,194 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: homeroom
+    folder: Homeroom
+    interval: 1m
+    rules:
+      - uid: hr-no-traffic
+        title: App is not reporting
+        condition: C
+        for: 15m
+        labels: { severity: critical }
+        annotations:
+          summary: "No runtime metrics from the homeroom app in 15 minutes (it exports them every 30 s even with zero traffic). App, its OTel export, or the collector is down."
+          runbook: "ssh ser8-homeroom 'cd /opt/homeroom/deploy && docker compose ps && docker compose logs --since 10m app'; then ssh ser8-telemetry 'cd /opt/observability/deploy && docker compose logs --since 10m otel-collector'"
+        data:
+          - refId: A
+            datasourceUid: vm
+            relativeTimeRange: { from: 900, to: 0 }
+            model:
+              expr: count(count_over_time(nodejs_eventloop_utilization_ratio{service_name="homeroom"}[15m]))
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: math
+              expression: "$A < 1 || is_nan($A)"
+      - uid: hr-p95
+        title: Storefront p95 over 1 s
+        condition: C
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 server time for storefront pages has been over 1 s for 10 minutes."
+          runbook: "Check SQLite busy count and host CPU on the Service dashboard; look for a slow trace in Explore."
+        data:
+          - refId: A
+            datasourceUid: vm
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              expr: histogram_quantile(0.95, sum by (le) (rate(duration_milliseconds_bucket{service_name="homeroom", http_route=~"/s/.*"}[5m])))
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [1000] } }]
+      - uid: hr-5xx
+        title: Server errors
+        condition: C
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "More than 2% of origin requests returned 5xx over 5 minutes."
+          runbook: "Explore → VictoriaLogs: level:error; follow trace_id."
+        data:
+          - refId: A
+            datasourceUid: vm
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              expr: sum(rate(calls_total{service_name="homeroom", http_status_code=~"5.."}[5m])) / clamp_min(sum(rate(calls_total{service_name="homeroom"}[5m])), 0.001)
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.02] } }]
+      - uid: hr-magic-fail
+        title: Sign-in email failing
+        condition: C
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Resend is failing to send sign-in emails. Nobody can sign in until this is fixed."
+          runbook: "Check Resend status and the API key; docker compose logs app | grep magic"
+        data:
+          - refId: A
+            datasourceUid: vm
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              expr: sum(increase(homeroom_magic_link_sends_total{outcome="send_failed"}[10m]))
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+      - uid: hr-budget
+        title: Sign-in email budget exhausted
+        condition: C
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "The daily sign-in email budget ran out. Raise MAGIC_DAILY_BUDGET (after upgrading Resend) and restart the app."
+          runbook: "ssh ser8-homeroom; edit /opt/homeroom/deploy/.env; docker compose up -d"
+        data:
+          - refId: A
+            datasourceUid: vm
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              expr: sum(increase(homeroom_magic_link_sends_total{outcome="budget"}[10m]))
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+      - uid: hr-sqlite-busy
+        title: SQLite busy
+        condition: C
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "SQLITE_BUSY errors in the last 5 minutes. Writes are contending; check for a long transaction or a stuck rollup."
+          runbook: "Service dashboard → SQLite row; docker compose logs app | grep -i busy"
+        data:
+          - refId: A
+            datasourceUid: vm
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              expr: sum(increase(homeroom_sqlite_busy_total[5m]))
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+      - uid: hr-disk
+        title: App LXC disk over 80%
+        condition: C
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "Root filesystem on the homeroom LXC is over 80% full. Uploads and SQLite live there."
+          runbook: "ssh ser8-homeroom 'df -h /; du -sh /data/homeroom/*'"
+        data:
+          - refId: A
+            datasourceUid: vm
+            relativeTimeRange: { from: 1800, to: 0 }
+            model:
+              expr: 1 - node_filesystem_avail_bytes{job="node", mountpoint="/"} / node_filesystem_size_bytes{job="node", mountpoint="/"}
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.8] } }]
+      - uid: hr-backup
+        title: Backup older than 26 hours
+        condition: C
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "The nightly backup has not reported success in 26 hours."
+          runbook: "ssh ser8-homeroom 'tail -20 /var/log/homeroom-backup.log; ls -la /data/homeroom/backups'"
+        data:
+          - refId: A
+            datasourceUid: vm
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              expr: time() - max(homeroom_backup_last_success_seconds)
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [93600] } }]
+      - uid: hr-tunnel
+        title: Cloudflare tunnel has no connections
+        condition: C
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "cloudflared reports zero active connections to Cloudflare. The site is unreachable from the internet."
+          runbook: "ssh ser8-homeroom 'cd /opt/homeroom/deploy && docker compose logs --since 10m cloudflared'"
+        data:
+          - refId: A
+            datasourceUid: vm
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              expr: sum(cloudflared_tunnel_ha_connections{job="cloudflared"})
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: math
+              expression: "$A < 1 || is_nan($A)"

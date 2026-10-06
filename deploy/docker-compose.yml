@@ -1,0 +1,103 @@
+# Telemetry stack for homeroom.page. One LXC, one compose file, local disks.
+# Ports: 3000 Grafana · 4317/4318 OTLP in · 8090 ntfy · 8428/9428/10428 Victoria* (LAN only, for debugging)
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.126.0
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol/config.yml"]
+    volumes:
+      - ./otel/config.yml:/etc/otelcol/config.yml:ro
+      - /:/hostfs:ro
+    environment:
+      - APP_LXC_IP=${APP_LXC_IP}
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on: [victoriametrics, victorialogs, victoriatraces]
+    mem_limit: 512m
+
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.123.0
+    restart: unless-stopped
+    command:
+      - "--storageDataPath=/storage"
+      - "--retentionPeriod=12"
+      - "--httpListenAddr=:8428"
+      - "--search.maxUniqueTimeseries=300000"
+    volumes:
+      - vm-data:/storage
+    ports:
+      - "8428:8428"
+    mem_limit: 1g
+
+  victorialogs:
+    image: victoriametrics/victoria-logs:v1.28.0
+    restart: unless-stopped
+    command:
+      - "--storageDataPath=/storage"
+      - "--retentionPeriod=30d"
+      - "--httpListenAddr=:9428"
+    volumes:
+      - vl-data:/storage
+    ports:
+      - "9428:9428"
+    mem_limit: 512m
+
+  victoriatraces:
+    image: victoriametrics/victoria-traces:v0.4.0
+    restart: unless-stopped
+    command:
+      - "--storageDataPath=/storage"
+      - "--retentionPeriod=14d"
+      - "--httpListenAddr=:10428"
+    volumes:
+      - vt-data:/storage
+    ports:
+      - "10428:10428"
+    mem_limit: 512m
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+      # The VictoriaLogs datasource plugin is fetched by deploy.sh into ./grafana/plugins,
+      # so Grafana never needs internet access at boot.
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+      - GF_UNIFIED_ALERTING_ENABLED=true
+      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-http://localhost:3000}
+      - NTFY_TOPIC=${NTFY_TOPIC:-homeroom}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./grafana/plugins:/var/lib/grafana/plugins
+    ports:
+      - "3000:3000"
+    depends_on: [victoriametrics, victorialogs, victoriatraces, ntfy]
+    mem_limit: 512m
+
+  ntfy:
+    image: binwiederhier/ntfy:v2.14.0
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      - NTFY_BASE_URL=${NTFY_BASE_URL:-http://localhost:8090}
+      - NTFY_CACHE_FILE=/var/cache/ntfy/cache.db
+      - NTFY_BEHIND_PROXY=false
+      - NTFY_ATTACHMENT_CACHE_DIR=/var/cache/ntfy/attachments
+    volumes:
+      - ntfy-cache:/var/cache/ntfy
+    ports:
+      - "8090:80"
+    mem_limit: 128m
+
+volumes:
+  vm-data:
+  vl-data:
+  vt-data:
+  grafana-data:
+  ntfy-cache:
