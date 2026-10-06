@@ -17,7 +17,7 @@ node_exporter ───────────scrape─▶       │       ─�
 
 ## Quick start
 
-1. On the Proxmox host, run `scripts/create-lxc.sh` (creates LXC 120 `telemetry` with nesting, installs Docker). Add an SSH alias `ser8-telemetry` for it.
+1. On the Proxmox host, run `scripts/create-lxc.sh` (creates LXC 120 `telemetry` with nesting, installs Docker and rsync). Add an SSH alias `ser8-telemetry` for it. `deploy/deploy.sh` runs from your machine, not on the LXC: it needs this repo checked out locally and rsyncs it over.
 2. Copy `deploy/.env.example` to `/opt/observability/deploy/.env` on the LXC and fill in the three values.
 3. `deploy/deploy.sh` from this repo. Grafana is at `http://<telemetry-ip>:3000`, ntfy at `http://<telemetry-ip>:8090`.
 4. On the app side, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://<telemetry-ip>:4318` in homeroom's `.env` and restart. Traces, metrics, and logs start flowing; the dashboards fill within a minute.
