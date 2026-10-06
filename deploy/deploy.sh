@@ -9,7 +9,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 (cd "$ROOT" && node scripts/dashboards.mjs >/dev/null)
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 git -C "$ROOT" archive --format=tar HEAD deploy scripts | tar -x -C "$STAGE"
-# Dashboards are generated, not committed; copy the fresh ones over the staged tree.
+# Dashboards are generated, not committed; copy the fresh ones into the staged tree.
+mkdir -p "$STAGE/deploy/grafana/dashboards"
 cp "$ROOT"/deploy/grafana/dashboards/*.json "$STAGE/deploy/grafana/dashboards/"
 
 echo "==> rsync to $HOST:$DEST"
