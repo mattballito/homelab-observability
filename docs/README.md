@@ -1,6 +1,8 @@
 # Docs
 
-Planned documents for this project:
+Documents for this project (PRIMER first if you are new to the stack):
+
+- **PRIMER.md** — What each piece is, the three ideas that make the rest make sense, metric name origins, daily use, reading list.
 
 - **CONVENTIONS.md** — Naming, labeling, and layout conventions for metrics, dashboards, and config files.
 - **CARDINALITY.md** — Guidance on label cardinality: what to avoid, budgets, and how to audit high-cardinality series.
