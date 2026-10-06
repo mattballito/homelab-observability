@@ -23,3 +23,5 @@ ssh "$HOST" "set -e; cd $DEST/deploy; mkdir -p grafana/plugins; if [ ! -f grafan
 
 echo "==> compose up"
 ssh "$HOST" "cd $DEST/deploy && docker compose pull -q && docker compose up -d --remove-orphans && docker compose ps"
+# Grafana reads provisioning only at start; reload dashboards and alert rules so edits land without a restart.
+ssh "$HOST" "cd $DEST/deploy && PW=\$(grep -E '^GRAFANA_ADMIN_PASSWORD=' .env | cut -d= -f2-) && for what in dashboards alerting datasources; do curl -s -u admin:\$PW -X POST http://localhost:3000/api/admin/provisioning/\$what/reload; echo; done"
