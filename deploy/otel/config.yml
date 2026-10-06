@@ -57,6 +57,15 @@ processors:
   batch:
     timeout: 5s
     send_batch_size: 1024
+  # @vercel/otel stamps Vercel-shaped resource attributes on a self-hosted app; drop them.
+  resource/scrub:
+    attributes:
+      - key: cloud.provider
+        action: delete
+      - key: vercel.runtime
+        action: delete
+      - key: node.env
+        action: delete
   resource/telemetry-host:
     attributes:
       - key: host.name
@@ -114,11 +123,11 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, attributes/scrub, batch]
+      processors: [memory_limiter, resource/scrub, attributes/scrub, batch]
       exporters: [otlphttp/traces, spanmetrics]
     metrics:
       receivers: [otlp, prometheus, spanmetrics]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter, resource/scrub, batch]
       exporters: [prometheusremotewrite]
     metrics/host:
       receivers: [hostmetrics]
@@ -126,5 +135,5 @@ service:
       exporters: [prometheusremotewrite]
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, attributes/scrub, batch]
+      processors: [memory_limiter, resource/scrub, attributes/scrub, batch]
       exporters: [otlphttp/logs]

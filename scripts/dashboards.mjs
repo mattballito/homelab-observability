@@ -65,7 +65,7 @@ const service = dashboard("homeroom-service", "Homeroom · Service", [
   row("Inside the app"),
   panel("Internal spans p95 (sqlite, storage, email, purge)", [{ expr: `histogram_quantile(0.95, sum by (le, span_name) (rate(duration_milliseconds_bucket{${APP}, span_name=~"sqlite\\\\..*|storage\\\\..*|email\\\\..*|cloudflare\\\\..*"}[5m])))`, legendFormat: "{{span_name}}" }], { unit: "ms" }),
   panel("Node: heap used and event loop lag", [
-    { expr: `v8js_memory_heap_used_bytes{${APP}}`, legendFormat: "heap used" },
+    { expr: `sum(v8js_memory_heap_used_bytes{${APP}})`, legendFormat: "heap used" },
     { expr: `nodejs_eventloop_delay_p99_seconds{${APP}} * 1000`, legendFormat: "loop lag p99 ms" },
   ]),
   row("Recent errors"),
