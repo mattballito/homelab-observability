@@ -12,7 +12,7 @@ pct create "$VMID" "$TEMPLATE" \
   --rootfs "$STORAGE:40" --net0 "name=eth0,bridge=$BRIDGE,ip=$IP,gw=$GW" \
   --unprivileged 1 --features nesting=1,keyctl=1 --onboot 1 --start 1
 sleep 8
-pct exec "$VMID" -- bash -c 'apt-get update -qq && apt-get install -y -qq ca-certificates curl openssh-server >/dev/null && \
+pct exec "$VMID" -- bash -c 'apt-get update -qq && apt-get install -y -qq ca-certificates curl openssh-server rsync >/dev/null && \
   install -m 0755 -d /etc/apt/keyrings && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc && \
   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" > /etc/apt/sources.list.d/docker.list && \
   apt-get update -qq && apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null && \
