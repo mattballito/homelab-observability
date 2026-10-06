@@ -56,6 +56,15 @@ services:
       - "10428:10428"
     mem_limit: 512m
 
+  # Path shim for Grafana's Jaeger datasource (see vt-jaeger/nginx.conf).
+  vt-jaeger:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./vt-jaeger/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [victoriatraces]
+    mem_limit: 64m
+
   grafana:
     image: grafana/grafana:12.1.0
     restart: unless-stopped
@@ -77,7 +86,7 @@ services:
       - ./grafana/plugins:/var/lib/grafana/plugins
     ports:
       - "3000:3000"
-    depends_on: [victoriametrics, victorialogs, victoriatraces, ntfy]
+    depends_on: [victoriametrics, victorialogs, vt-jaeger, ntfy]
     mem_limit: 512m
 
   ntfy:

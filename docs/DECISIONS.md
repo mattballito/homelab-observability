@@ -13,7 +13,7 @@ Architecture decision records. Newest last.
 - Prometheus + Loki + Jaeger. Three different query languages and storage models; Jaeger 2.x dropped the HTTP API Grafana's datasource expects (noted in the trace-backend debate).
 - A hosted SaaS (Grafana Cloud free tier, Honeycomb free tier). Fastest, but the point is to run and understand the platform, and the free tiers cap retention.
 
-**Consequences.** Three single-binary Go services with local disk, each under 200 MB RAM at this load. One query language per signal (PromQL, LogsQL, Jaeger UI semantics via Grafana). VictoriaMetrics stores no exemplars, so metric-to-trace jumps are done through logs (trace_id in every log line) rather than exemplars. VictoriaTraces is young (2025); if it misbehaves, Grafana Tempo is the drop-in swap behind the same collector pipeline.
+**Consequences.** Three single-binary Go services with local disk, each under 200 MB RAM at this load. One query language per signal (PromQL, LogsQL, Jaeger UI semantics via Grafana). VictoriaMetrics stores no exemplars, so metric-to-trace jumps are done through logs (trace_id in every log line) rather than exemplars. VictoriaTraces is young (2025); if it misbehaves, Grafana Tempo is the drop-in swap behind the same collector pipeline. Grafana 12.1's Jaeger datasource backend ignores the URL path for trace searches, so a one-file nginx shim (`deploy/vt-jaeger`) maps `/api/*` to VictoriaTraces' `/select/jaeger/api/*`.
 
 ## ADR-002: Alerting in Grafana, delivered by ntfy
 

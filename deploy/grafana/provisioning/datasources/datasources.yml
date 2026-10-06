@@ -25,7 +25,8 @@ datasources:
     uid: vt
     type: jaeger
     access: proxy
-    url: http://victoriatraces:10428/select/jaeger
+    # Through the vt-jaeger shim; see deploy/vt-jaeger/nginx.conf.
+    url: http://vt-jaeger:80
     jsonData:
       tracesToLogsV2:
         datasourceUid: vl
