@@ -47,7 +47,7 @@ const service = dashboard("homeroom-service", "Homeroom · Service", [
   stat("5xx %", `100 * sum(rate(calls_total{${APP}, http_status_code=~"5.."}[5m])) / clamp_min(sum(rate(calls_total{${APP}}[5m])), 0.001)`, { unit: "percent" }),
   stat("Tunnel connections", `sum(cloudflared_tunnel_ha_connections{job="cloudflared"})`),
   stat("SQLite busy (1h)", `sum(increase(homeroom_sqlite_busy_total[1h]))`),
-  stat("Event loop lag max", `nodejs_eventloop_delay_max_seconds{${APP}} * 1000`, { unit: "ms" }),
+  stat("Event loop lag p99", `nodejs_eventloop_delay_p99_seconds{${APP}} * 1000`, { unit: "ms" }),
   row("Traffic"),
   panel("Origin requests by route class", [
     { expr: `sum(rate(calls_total{${APP}, http_route=~"/s/.*"}[5m]))`, legendFormat: "storefront (cache miss)" },
@@ -66,7 +66,7 @@ const service = dashboard("homeroom-service", "Homeroom · Service", [
   panel("Internal spans p95 (sqlite, storage, email, purge)", [{ expr: `histogram_quantile(0.95, sum by (le, span_name) (rate(duration_milliseconds_bucket{${APP}, span_name=~"sqlite\\\\..*|storage\\\\..*|email\\\\..*|cloudflare\\\\..*"}[5m])))`, legendFormat: "{{span_name}}" }], { unit: "ms" }),
   panel("Node: heap used and event loop lag", [
     { expr: `v8js_memory_heap_used_bytes{${APP}}`, legendFormat: "heap used" },
-    { expr: `nodejs_eventloop_delay_mean_seconds{${APP}} * 1000`, legendFormat: "loop lag mean ms" },
+    { expr: `nodejs_eventloop_delay_p99_seconds{${APP}} * 1000`, legendFormat: "loop lag p99 ms" },
   ]),
   row("Recent errors"),
   panel("Error logs", [{ expr: `{service.name="homeroom"} level:error`, queryType: "instant" }], { type: "logs", datasource: VL, w: 24, h: 10, options: { showTime: true, wrapLogMessage: true, sortOrder: "Descending" } }),
