@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Run ON THE PROXMOX HOST (ssh ser8). Creates LXC 120 "telemetry": Debian 12,
 # 2 vCPU, 4 GB, 40 GB, nesting + keyctl, static IP 192.168.1.60, Docker installed.
-# Adjust IP/gateway/bridge/storage to match the homeroom LXC (110) if they differ.
+# Gateway, bridge, and storage copied from the homeroom LXC (110): `pct config 110`.
 set -euo pipefail
-VMID=120; IP=192.168.1.60/24; GW=192.168.1.1; BRIDGE=vmbr0; STORAGE=local-lvm
+VMID=120; IP=192.168.1.60/24; GW=192.168.1.254; BRIDGE=vmbr0; STORAGE=local-lvm
 TEMPLATE=$(pveam list local | awk '/debian-12-standard/ {print $1}' | tail -1)
 [ -n "$TEMPLATE" ] || { pveam update && pveam download local "$(pveam available --section system | awk '/debian-12-standard/ {print $2}' | tail -1)"; TEMPLATE=$(pveam list local | awk '/debian-12-standard/ {print $1}' | tail -1); }
 
