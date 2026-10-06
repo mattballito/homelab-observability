@@ -11,20 +11,20 @@ groups:
         for: 15m
         labels: { severity: critical }
         annotations:
-          summary: "No spans from the homeroom app in 15 minutes. Tunnel, app, or collector is down. UptimeRobot should also be paging."
-          runbook: "ssh ser8-homeroom 'cd /opt/homeroom/deploy && docker compose ps && docker compose logs --since 10m app'"
+          summary: "No runtime metrics from the homeroom app in 15 minutes (it exports them every 30 s even with zero traffic). App, its OTel export, or the collector is down."
+          runbook: "ssh ser8-homeroom 'cd /opt/homeroom/deploy && docker compose ps && docker compose logs --since 10m app'; then ssh ser8-telemetry 'cd /opt/observability/deploy && docker compose logs --since 10m otel-collector'"
         data:
           - refId: A
             datasourceUid: vm
             relativeTimeRange: { from: 900, to: 0 }
             model:
-              expr: sum(rate(calls_total{service_name="homeroom"}[5m]))
+              expr: count(count_over_time(nodejs_eventloop_utilization_ratio{service_name="homeroom"}[15m]))
               instant: true
           - refId: C
             datasourceUid: __expr__
             model:
               type: math
-              expression: "$A < 0.001 || is_nan($A)"
+              expression: "$A < 1 || is_nan($A)"
       - uid: hr-p95
         title: Storefront p95 over 1 s
         condition: C
