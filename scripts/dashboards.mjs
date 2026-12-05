@@ -1,5 +1,6 @@
 // Generates deploy/grafana/dashboards/*.json. Edit this file, run `node scripts/dashboards.mjs`.
 import { writeFileSync, mkdirSync } from "node:fs";
+import { SLOS, errorRatio } from "./slos.mjs";
 
 const VM = { type: "prometheus", uid: "vm" };
 const VL = { type: "victoriametrics-logs-datasource", uid: "vl" };
@@ -40,7 +41,18 @@ function dashboard(uid, title, panels, refresh = "30s") {
 
 const APP = 'service_name="homeroom"';
 
+// Error budget per SLO: how much of the period's budget is left, and how fast it is burning right now.
+const budgetPanels = SLOS.flatMap((slo) => {
+  const budget = +(1 - slo.objective).toFixed(6);
+  return [
+    stat(`${slo.name}: budget left (${slo.period})`, `1 - (${errorRatio(slo, slo.period)}) / ${budget}`, { unit: "percentunit", w: 5 }),
+    stat(`${slo.name}: burn rate (1h)`, `(${errorRatio(slo, "1h")}) / ${budget}`, { unit: "x", w: 3 }),
+  ];
+});
+
 const service = dashboard("homeroom-service", "Homeroom · Service", [
+  row("Error budget (SLOs, docs/SLOS.md)"),
+  ...budgetPanels,
   row("Right now"),
   stat("Origin req/s", `sum(rate(calls_total{${APP}, span_kind="SPAN_KIND_SERVER"}[5m]))`, { unit: "reqps" }),
   stat("p95 storefront", `histogram_quantile(0.95, sum by (le) (rate(duration_milliseconds_bucket{${APP}, http_route=~"/s/.*"}[5m])))`, { unit: "ms" }),
