@@ -6,7 +6,19 @@ contactPoints:
       - uid: ntfy-phone
         type: webhook
         settings:
-          url: http://ntfy:80/${NTFY_TOPIC}
+          url: http://ntfy:80/${NTFY_TOPIC}?template=grafana
+          httpMethod: POST
+          title: "{{ .CommonLabels.alertname }} · {{ .Status }}"
+          message: "{{ range .Alerts }}{{ .Annotations.summary }}{{ \"\\n\" }}{{ end }}"
+        disableResolveMessage: false
+  # Tickets: same topic, ntfy priority "low" (no sound or vibration; it waits in the app until you look).
+  - orgId: 1
+    name: phone-low
+    receivers:
+      - uid: ntfy-phone-low
+        type: webhook
+        settings:
+          url: http://ntfy:80/${NTFY_TOPIC}?template=grafana&priority=low
           httpMethod: POST
           title: "{{ .CommonLabels.alertname }} · {{ .Status }}"
           message: "{{ range .Alerts }}{{ .Annotations.summary }}{{ \"\\n\" }}{{ end }}"
@@ -18,3 +30,8 @@ policies:
     group_wait: 30s
     group_interval: 5m
     repeat_interval: 4h
+    routes:
+      # severity=warning is a ticket: look at it today, not now. critical keeps the default (normal priority, buzzes).
+      - receiver: phone-low
+        object_matchers: [["severity", "=", "warning"]]
+        repeat_interval: 24h
